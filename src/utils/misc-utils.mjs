@@ -80,13 +80,15 @@ export async function toggleEffect(actorOrUuid, effectId, state, effectOptions =
 	// Disallow this is the setting is not turned on
 	if (!game.settings.get(MODULE_NAME, ENABLE_EFFECT_AUTOMATION_SETTING)) return;
 
-	const { overlay } = effectOptions;
+	const { overlay, source } = effectOptions;
 
 	const actor = typeof actorOrUuid === "string" ? await fromUuid(actorOrUuid) : actorOrUuid;
 	if (!actor) return;
 
 	if (actor.canUserModify(game.user, "update")) {
-		await actor.toggleStatusEffect(effectId, { active: state, overlay });
+		const created = await actor.toggleStatusEffect(effectId, { active: state, overlay });
+		if (source && created instanceof foundry.abstract.Document)
+			await created.setFlag(MODULE_NAME, "source", source);
 
 	} else if (allowDelegation) {
 		// If the user can't edit this actor, but delegation is allowed, delegate to a GM user

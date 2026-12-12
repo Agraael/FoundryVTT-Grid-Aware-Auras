@@ -4,6 +4,8 @@ import { canTargetToken } from "../data/aura-target-filters.mjs";
 import { AuraLayer } from "../layers/aura-layer/aura-layer.mjs";
 import { getOrCreate, groupBy, toggleEffect } from "../utils/misc-utils.mjs";
 
+const auraSource = (parent, auraId) => ({ parentUuid: parent.document.uuid, auraId });
+
 /**
  * @param {Token} token
  * @param {Token} parent
@@ -35,7 +37,7 @@ export function onEnterLeaveAura(token, parent, aura, { hasEntered, isInit, isPr
 		const highestPriorityOngoingEffect = ongoingEffectTargetingToken.get(auraEffect.effectId)?.[0];
 
 		/** @type {(v: boolean) => void} */
-		const setEffect = v => toggleEffect(token.actor, auraEffect.effectId, v, { overlay: auraEffect.isOverlay }, true);
+		const setEffect = active => toggleEffect(token.actor, auraEffect.effectId, active, { overlay: auraEffect.isOverlay, source: auraSource(parent, aura.id) }, true);
 
 		switch (auraEffect.mode) {
 			// Ongoing effects always take priority over non-ongoing effects, so the only time these top four cases
@@ -158,7 +160,7 @@ function handleTokenCombatTurnStartEnd(token, userId, isStart) {
 				if (!canTargetToken(targetToken, token, aura.config, effect.targetTokens)) continue;
 
 				// Apply/remove
-				toggleEffect(targetToken.actor, effect.effectId, effect.mode === applyOwnerMode, { overlay: effect.isOverlay }, true);
+				toggleEffect(targetToken.actor, effect.effectId, effect.mode === applyOwnerMode, { overlay: effect.isOverlay, source: auraSource(token, aura.config.id) }, true);
 			}
 		}
 	}
@@ -186,7 +188,7 @@ function handleTokenCombatTurnStartEnd(token, userId, isStart) {
 			if (!canTargetToken(token, parent, aura.config, effect.targetTokens)) continue;
 
 			// Apply/remove
-			toggleEffect(token.actor, effect.effectId, effect.mode === applyTargetMode, { overlay: effect.isOverlay }, true);
+			toggleEffect(token.actor, effect.effectId, effect.mode === applyTargetMode, { overlay: effect.isOverlay, source: auraSource(parent, aura.config.id) }, true);
 		}
 	}
 }
@@ -253,7 +255,7 @@ export function onCombatRoundChange(isFirstRound, isLastRound, userId) {
 
 			// Apply/remove effect
 			const isApplyMode = effect.mode === "APPLY_ON_ROUND_START" || effect.mode === "APPLY_ON_ROUND_END";
-			toggleEffect(target.actor, effect.effectId, isApplyMode, { overlay: effect.isOverlay }, true);
+			toggleEffect(target.actor, effect.effectId, isApplyMode, { overlay: effect.isOverlay, source: auraSource(parent, aura.config.id) }, true);
 		}
 	}
 }
