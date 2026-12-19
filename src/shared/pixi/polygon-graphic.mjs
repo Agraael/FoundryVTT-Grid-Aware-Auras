@@ -3,6 +3,7 @@
 import { getColorAnimationValue, premultiplyKeyframes } from "../color/color-animation.mjs";
 import { unpremultiply } from "../color/conversions.mjs";
 import { LINE_TYPES } from "../consts.mjs";
+import { createFillMesh, updateFillMesh } from "./animated-fill-mesh.mjs";
 import { drawComplexPath, drawDashedComplexPath } from "./drawing.mjs";
 
 /**
@@ -20,6 +21,7 @@ import { drawComplexPath, drawDashedComplexPath } from "./drawing.mjs";
  * @property {ColorAnimation | null} [fillColorAnimation]
  * @property {number} fillOpacity
  * @property {PIXI.Texture | null} [fillTexture]
+ * @property {boolean} [batchAnimatedFill]
  * @property {{ x: number; y: number; } | null} [fillTextureOffset]
  * @property {{ x: number; y: number; } | null} [fillTextureOffsetAnimation]
  * @property {{ x: number; y: number; } | null} [fillTextureScale]
@@ -54,6 +56,11 @@ export class PolygonGraphic extends PIXI.Container {
 	/** @type {PIXI.TilingSprite | undefined} */
 	#fillTilingSprite;
 
+	/** @type {PIXI.SimpleMesh | undefined} */
+	#fillMesh;
+
+	#pendingMesh = false;
+
 	/** @type {ColorAnimationKeyframe | undefined} */
 	#fillColorAnimationKeyframesPremultiplied;
 
@@ -75,6 +82,7 @@ export class PolygonGraphic extends PIXI.Container {
 	 * @param {PIXI.Rectangle} bounds
 	 */
 	update(style, geometry, holeGeometries, bounds) {
+		this.#releaseFillMesh();
 		this.#style = style;
 		this.#geometry = geometry;
 		this.#holeGeometries = holeGeometries;
@@ -129,6 +137,7 @@ export class PolygonGraphic extends PIXI.Container {
 		const hasFill = this.#hasFill(style);
 		const hasOffsetAnimatedFill = this.#hasOffsetAnimatedFill(style);
 		if (hasOffsetAnimatedFill) {
+			this.#pendingMesh = !!style.batchAnimatedFill;
 			const s = this.#fillTilingSprite ??= this.addChild(new PIXI.TilingSprite());
 			const g = this.#fillGraphics ??= this.addChild(new PIXI.Graphics());
 			s.mask = g;
@@ -208,10 +217,45 @@ export class PolygonGraphic extends PIXI.Container {
 		this.update(null, null, [], null);
 	}
 
+	#releaseFillMesh() {
+		this.#pendingMesh = false;
+		if (!this.#fillMesh) return;
+		this.#fillTilingSprite.renderable = true;
+		this.#fillMesh.destroy();
+		this.#fillMesh = undefined;
+	}
+
+	/** @override */
+	destroy(options) {
+		this.#releaseFillMesh();
+		super.destroy(options);
+	}
+
 	/** Function to be called each frame to animate anything that needs animating. */
 	tick() {
 		if (!this.renderable || !this.visible || this.alpha <= 0) return;
 		this.#applyAnimationFrame();
+		if (!this.#pendingMesh && !this.#fillMesh) return;
+
+		// The first normal draw prepares both the repeating texture and the mask
+		// triangles. Keep the sprite as the source of animation and tint.
+		const sprite = this.#fillTilingSprite;
+		const geometry = this.#fillGraphics.geometry;
+		if (this.#pendingMesh) {
+			if (geometry.cacheDirty !== geometry.dirty) return;
+			this.#pendingMesh = false;
+			const mesh = createFillMesh(sprite, geometry);
+			if (!mesh) return;
+			this.#fillMesh = this.addChildAt(mesh, this.getChildIndex(sprite));
+			sprite.renderable = false;
+		}
+
+		if (!sprite.texture.valid || sprite.texture !== this.#fillMesh.texture
+			|| sprite.texture.baseTexture.wrapMode !== PIXI.WRAP_MODES.REPEAT || geometry.cacheDirty !== geometry.dirty) {
+			this.#releaseFillMesh();
+			return;
+		}
+		updateFillMesh(this.#fillMesh, sprite);
 	}
 
 	#applyAnimationFrame() {

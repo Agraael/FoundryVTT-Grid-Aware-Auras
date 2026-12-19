@@ -1,8 +1,30 @@
+import { MODULE_NAME } from "../consts.mjs";
 import { registerRadiusExpressionExtension } from "../data/aura-radius-expression-extensions.mjs";
 
 const weaponDefaultThreat = 1; // "Unless specified otherwise, all weapons default to 1 Threat"
+const batchWreckFills = "batchWreckAuraFills";
+
+/** @param {import("../data/aura.mjs").AuraConfig} config */
+export function shouldBatchWreckFill(config) {
+	return config.name === "LA_Wreck_Aura"
+		&& config.fillTexture === "modules/terrain-height-tools/textures/hatching-skullcrossbones.png"
+		&& game.system.id === "lancer" && game.release.generation === 13
+		&& game.settings.get(MODULE_NAME, batchWreckFills);
+}
 
 export function setupLancerSystemIntegration() {
+	if (game.release.generation === 13) {
+		game.settings.register(MODULE_NAME, batchWreckFills, {
+			name: "Batch animated wreck fills",
+			hint: "Draw Lancer Automations wreck patterns together to improve performance. Both renderers keep the patterns scrolling.",
+			scope: "client",
+			type: Boolean,
+			default: true,
+			config: true,
+			requiresReload: true
+		});
+	}
+
 	// Register a radius expression extension that resolves to the largest threat of an actor
 	registerRadiusExpressionExtension(
 		"lancer.actor_max_threat",

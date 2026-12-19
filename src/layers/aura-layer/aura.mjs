@@ -3,6 +3,7 @@
 import { MODULE_NAME, SQUARE_GRID_MODE_SETTING } from "../../consts.mjs";
 import { auraDefaults, auraVisibilityDefaults } from "../../data/aura.mjs";
 import { PolygonGraphic } from "../../shared/pixi/polygon-graphic.mjs";
+import { shouldBatchWreckFill } from "../../system-integrations/lancer.mjs";
 import { isAuraClientHidden } from "../../utils/client-aura-visibility.mjs";
 import { clipAuraAgainstTerrain, isPointInsideAnyBlocker } from "../../utils/elevation-aware.mjs";
 import { pickProperties } from "../../utils/misc-utils.mjs";
@@ -236,7 +237,7 @@ export class Aura {
 		// isVisible) keeps them in the union. Only the alpha hides them while the union renders.
 		const wasVisible = this.#isVisible;
 		this.#isVisible = this.#getVisibility();
-		this.#graphics.alpha = (this.#isVisible && !this.#suppressed) ? 1 : 0;
+		this.#graphics.alpha = this.#isVisible && !this.#suppressed ? 1 : 0;
 		return this.#isVisible !== wasVisible;
 	}
 
@@ -372,6 +373,7 @@ export class Aura {
 				fillColorAnimation: auraConfig.fillColorAnimation,
 				fillOpacity: auraConfig.fillOpacity,
 				fillTexture: texture,
+				batchAnimatedFill: shouldBatchWreckFill(auraConfig),
 				fillTextureOffset: auraConfig.fillTextureOffset,
 				fillTextureOffsetAnimation: auraConfig.fillTextureOffsetAnimation,
 				fillTextureScale: auraConfig.fillTextureScale
